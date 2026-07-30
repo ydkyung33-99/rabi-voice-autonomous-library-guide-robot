@@ -7,7 +7,7 @@ def generate_launch_description():
             package='robot_state_publisher',
             executable='robot_state_publisher',
             name='robot_state_publisher',
-            parameters=[{'robot_description': open('/home/ydk/robot_drive/robot.urdf').read()}],
+            parameters=[{'robot_description': open('/home/soyeon/M_J_T/robot/description/urdf/robot').read()}],
             output='screen'
         ),
     ])

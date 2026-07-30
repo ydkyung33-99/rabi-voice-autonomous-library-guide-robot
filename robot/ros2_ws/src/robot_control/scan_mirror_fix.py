@@ -67,9 +67,7 @@ class ScanMirrorFix(Node):
                 + source_index * msg.angle_increment
             )
 
-            # X축만 반전:
-            # x -> -x
-            # y ->  y
+            # X축만 반전
             corrected_angle = math.pi - source_angle
             corrected_angle = self.normalize_angle(corrected_angle)
 

@@ -23,7 +23,7 @@ UART_DEBUG = True
 # 좌우 속도 보정
 # =========================================================
 
-LEFT_TRIM = 1.00
+LEFT_TRIM = 0.98
 RIGHT_TRIM = 1.00
 
 
@@ -77,16 +77,20 @@ def send_motor(left_speed, right_speed):
     global _last_right_cmd
     global _last_response_time
 
-    left_speed = int(left_speed)
-    right_speed = int(right_speed)
+
+# 두 바퀴가 같은 방향일 때만 직진 trim 적용
+    if left_speed * right_speed > 0:
+        left_speed = int(left_speed * LEFT_TRIM)
+        right_speed = int(right_speed * RIGHT_TRIM)
+
 
     command = f"{left_speed},{right_speed}\n"
 
     with _uart_lock:
         try:
-            # 주의:
-            # ser.reset_input_buffer()를 사용하지 않는다.
-            # ESP32가 보내 놓은 최신 PPS 데이터를 버릴 수 있기 때문이다.
+            # ESP32가 주기적으로 보내서 입력 버퍼에 쌓인
+            # 오래된 상태 메시지를 제거한다.
+            ser.reset_input_buffer()
 
             ser.write(command.encode("utf-8"))
             ser.flush()
@@ -221,17 +225,13 @@ def get_encoder_speed():
 
 def get_signed_encoder_speed():
     """
-    ESP32에서 계산한 signed PPS를 그대로 반환한다.
+    실제 바퀴 기준 signed PPS 반환
 
-    ESP32 motor_control.py에서 이미 엔코더 방향을
-    고려하여 PPS 부호를 계산하므로 abs()와 명령 부호를
-    다시 적용하지 않는다.
-
-    반환:
-        left_pps, right_pps
+    M2 = 실제 왼쪽 바퀴
+    M1 = 실제 오른쪽 바퀴
     """
 
-    return _last_m1_speed, _last_m2_speed
+    return _last_m2_speed, _last_m1_speed
 
 
 def get_last_command():
