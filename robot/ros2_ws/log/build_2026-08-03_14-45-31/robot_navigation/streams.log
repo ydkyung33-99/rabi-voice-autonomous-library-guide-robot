@@ -1,0 +1,30 @@
+[3.668s] Invoking command in '/home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation': PYTHONPATH=/home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --uninstall --editable --build-directory /home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/build
+[4.978s] running develop
+[5.944s] Removing /home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/lib/python3.10/site-packages/robot-navigation.egg-link (link to .)
+[6.082s] Invoked command in '/home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation' returned '0': PYTHONPATH=/home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --uninstall --editable --build-directory /home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/build
+[6.090s] Invoking command in '/home/soyeon/M_J_T/robot/ros2_ws/src/robot_navigation': PYTHONPATH=/home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/robot_navigation build --build-base /home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/build install --record /home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/install.log --single-version-externally-managed install_data --force
+[7.294s] running egg_info
+[7.297s] writing ../../build/robot_navigation/robot_navigation.egg-info/PKG-INFO
+[7.298s] writing dependency_links to ../../build/robot_navigation/robot_navigation.egg-info/dependency_links.txt
+[7.298s] writing entry points to ../../build/robot_navigation/robot_navigation.egg-info/entry_points.txt
+[7.299s] writing requirements to ../../build/robot_navigation/robot_navigation.egg-info/requires.txt
+[7.300s] writing top-level names to ../../build/robot_navigation/robot_navigation.egg-info/top_level.txt
+[7.308s] reading manifest file '../../build/robot_navigation/robot_navigation.egg-info/SOURCES.txt'
+[7.317s] writing manifest file '../../build/robot_navigation/robot_navigation.egg-info/SOURCES.txt'
+[7.317s] running build
+[7.318s] running build_py
+[7.319s] running install
+[7.321s] running install_lib
+[7.327s] creating /home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/lib/python3.10/site-packages/robot_navigation
+[7.328s] copying /home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/build/lib/robot_navigation/__init__.py -> /home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/lib/python3.10/site-packages/robot_navigation
+[7.331s] byte-compiling /home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/lib/python3.10/site-packages/robot_navigation/__init__.py to __init__.cpython-310.pyc
+[7.332s] running install_data
+[7.332s] copying resource/robot_navigation -> /home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/share/ament_index/resource_index/packages
+[7.333s] copying package.xml -> /home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/share/robot_navigation
+[7.334s] copying launch/navigation.launch.py -> /home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/share/robot_navigation/launch
+[7.335s] copying config/nav2_params.yaml -> /home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/share/robot_navigation/config
+[7.335s] running install_egg_info
+[7.343s] Copying ../../build/robot_navigation/robot_navigation.egg-info to /home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/lib/python3.10/site-packages/robot_navigation-0.0.0-py3.10.egg-info
+[7.356s] running install_scripts
+[7.433s] writing list of installed files to '/home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/install.log'
+[7.553s] Invoked command in '/home/soyeon/M_J_T/robot/ros2_ws/src/robot_navigation' returned '0': PYTHONPATH=/home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/soyeon/M_J_T/robot/ros2_ws/install/robot_navigation/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/robot_navigation build --build-base /home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/build install --record /home/soyeon/M_J_T/robot/ros2_ws/build/robot_navigation/install.log --single-version-externally-managed install_data --force

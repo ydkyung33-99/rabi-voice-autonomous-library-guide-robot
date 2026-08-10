@@ -7,6 +7,7 @@ from geometry_msgs.msg import Twist
 
 import motor
 from odom_publisher import OdomPublisher
+from follower_safety_node import FollowerSafetyNode
 
 
 # ==============================
@@ -85,10 +86,12 @@ def main(args=None):
 
     cmd_node = CmdVelToMotor()
     odom_node = OdomPublisher()
+    safety_node = FollowerSafetyNode()
 
     executor = MultiThreadedExecutor(num_threads=2)
     executor.add_node(cmd_node)
     executor.add_node(odom_node)
+    executor.add_node(safety_node)
 
     try:
         executor.spin()
@@ -102,6 +105,7 @@ def main(args=None):
 
         cmd_node.destroy_node()
         odom_node.destroy_node()
+        safety_node.destroy_node()
 
         if rclpy.ok():
             rclpy.shutdown()
