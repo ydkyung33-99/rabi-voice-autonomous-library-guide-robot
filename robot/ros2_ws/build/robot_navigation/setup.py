@@ -1,1 +1,0 @@
-/home/soyeon/M_J_T/robot/ros2_ws/src/robot_navigation/setup.py
