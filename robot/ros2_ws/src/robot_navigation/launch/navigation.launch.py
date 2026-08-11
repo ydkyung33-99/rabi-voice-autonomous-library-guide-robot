@@ -1,13 +1,23 @@
 from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-
 def generate_launch_description():
-
     nav2_params = "/home/soyeon/M_J_T/robot/ros2_ws/src/robot_navigation/config/nav2_params.yaml"
-    map_file = "/home/soyeon/test_map.yaml"
+
+    # -------------------------------
+    # map 인자 선언 (기본값 지정 가능)
+    # -------------------------------
+    map_arg = DeclareLaunchArgument(
+        'map',
+        default_value='/home/soyeon/M_J_T/robot/maps/test2.yaml',
+        description='Full path to map yaml file to load'
+    )
+    map_file = LaunchConfiguration('map')
 
     return LaunchDescription([
+        map_arg,
 
         # -------------------------------
         # Map Server
@@ -22,7 +32,6 @@ def generate_launch_description():
                 'use_sim_time': False
             }]
         ),
-
         # -------------------------------
         # AMCL
         # -------------------------------
@@ -33,7 +42,6 @@ def generate_launch_description():
             output='screen',
             parameters=[nav2_params]
         ),
-
         # -------------------------------
         # Planner
         # -------------------------------
@@ -44,7 +52,6 @@ def generate_launch_description():
             output='screen',
             parameters=[nav2_params]
         ),
-
         # -------------------------------
         # Controller
         # -------------------------------
@@ -55,7 +62,6 @@ def generate_launch_description():
             output='screen',
             parameters=[nav2_params]
         ),
-
         # -------------------------------
         # Recovery Behaviors
         # -------------------------------
@@ -66,7 +72,6 @@ def generate_launch_description():
             output='screen',
             parameters=[nav2_params]
         ),
-
         # -------------------------------
         # Behavior Tree Navigator
         # -------------------------------
@@ -77,7 +82,6 @@ def generate_launch_description():
             output='screen',
             parameters=[nav2_params]
         ),
-
         # -------------------------------
         # Lifecycle Manager
         # -------------------------------
@@ -99,5 +103,4 @@ def generate_launch_description():
                 ]
             }]
         ),
-
     ])
