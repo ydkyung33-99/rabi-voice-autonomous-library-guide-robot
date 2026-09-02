@@ -145,18 +145,6 @@ class FollowerSafetyNode(Node):
             f"/app/emergency_stop = {msg.data}"
         )
 
-    def publish_estop(self, value):
-        msg = Bool()
-        msg.data = bool(value)
-
-        self.estop_pub.publish(msg)
-
-        self.last_estop_publish_time = time.monotonic()
-
-        self.get_logger().warn(
-            f"/app/emergency_stop = {msg.data}"
-        )
-
     def send_alert(self, distance_cm, pir_value):
         now = time.time()
 
