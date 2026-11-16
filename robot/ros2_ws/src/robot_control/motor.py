@@ -67,7 +67,6 @@ _last_received_right_cmd = 0
 _last_response_time = 0.0
 
 _last_sensor_distance = None
-_last_sensor_pir = 0
 _last_sensor_time = 0.0
 
 
@@ -136,20 +135,19 @@ def _parse_ok_response(line):
 def _parse_sensor_response(line):
     """
     ESP32 센서 응답:
-        SENSOR,distance_cm,pir
+        SENSOR,distance_cm
 
     예:
-        SENSOR,45.20,1
-        SENSOR,NA,0
+        SENSOR,45.20
+        SENSOR,NA
     """
 
     global _last_sensor_distance
-    global _last_sensor_pir
     global _last_sensor_time
 
     parts = line.split(",")
 
-    if len(parts) != 3:
+    if len(parts) != 2:
         if UART_DEBUG:
             print(
                 "\n[SENSOR] 잘못된 응답 형식: "
@@ -158,34 +156,28 @@ def _parse_sensor_response(line):
         return
 
     distance_text = parts[1].strip()
-    pir_text = parts[2].strip()
 
     try:
-        if distance_text == "NA":
+        if distance_text.upper() == "NA":
             distance_cm = None
         else:
             distance_cm = float(distance_text)
 
-        pir_value = int(pir_text)
-
     except ValueError:
         if UART_DEBUG:
             print(
-                "\n[SENSOR] 숫자 변환 실패: "
+                "\n[SENSOR] 거리값 변환 실패: "
                 f"{line!r}"
             )
         return
 
     with _data_lock:
         _last_sensor_distance = distance_cm
-        _last_sensor_pir = pir_value
         _last_sensor_time = time.monotonic()
 
     if SENSOR_DEBUG:
         print(
-            f"\n[SENSOR] "
-            f"distance={distance_cm}, "
-            f"pir={pir_value}"
+            f"\n[SENSOR] distance={distance_cm}"
         )
 
 
@@ -198,7 +190,7 @@ def _uart_receive_loop():
     ESP32에서 오는 모든 UART 메시지를 계속 읽는다.
 
     OK,...     → 엔코더/PPS 저장
-    SENSOR,... → 거리/PIR 저장
+    SENSOR,... → 초음파 거리 저장
     """
 
     while _uart_running:
@@ -345,6 +337,7 @@ def send_sensor_stop():
         )
         return False
 
+
 def send_motor(left_speed, right_speed):
     """
     ESP32에 좌우 모터 명령만 전송한다.
@@ -479,21 +472,19 @@ def get_last_response_age():
 
 def get_sensor_data():
     """
-    마지막 센서값 반환.
+    마지막 초음파 센서값 반환.
 
     반환:
         distance_cm : 거리(cm), 측정 실패 시 None
-        pir_value   : 0 또는 1
         age_sec     : 마지막 SENSOR 수신 이후 경과 시간
     """
 
     with _data_lock:
         distance_cm = _last_sensor_distance
-        pir_value = _last_sensor_pir
         sensor_time = _last_sensor_time
 
     if sensor_time <= 0.0:
-        return None, 0, float("inf")
+        return None, float("inf")
 
     age_sec = (
         time.monotonic()
@@ -502,7 +493,6 @@ def get_sensor_data():
 
     return (
         distance_cm,
-        pir_value,
         age_sec
     )
 

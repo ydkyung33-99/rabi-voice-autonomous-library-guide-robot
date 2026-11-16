@@ -35,8 +35,8 @@ TRACK_WIDTH = 0.378
 PULSES_PER_REV = 3793.0
 
 # 하드웨어팀 검증 거리 보정값
-LEFT_DISTANCE_SCALE = 1.0729
-RIGHT_DISTANCE_SCALE = 1.0729
+LEFT_DISTANCE_SCALE = 0.972
+RIGHT_DISTANCE_SCALE = 0.972
 
 
 # =========================================================

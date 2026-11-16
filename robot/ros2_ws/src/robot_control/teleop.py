@@ -48,30 +48,12 @@ MOTOR_COMMAND_LIMIT = 500
 # IMU 직진 보정 설정
 # =========================================================
 
-# 처음에는 낮게 테스트
-# 보정이 부족하면 1.0 -> 2.0 -> 3.0 순서로 증가
 YAW_HOLD_KP = 2.0
-
-# 좌우 모터/기구 비대칭 등으로 인한 지속적인 편향(steady-state error)을
-# 없애기 위한 적분 게인. P만으로는 일정한 편향이 있는 한 오차가
-# 절대 0으로 수렴하지 않고 특정 값에서 평형을 이룹니다.
-# 처음에는 낮게 시작하고, 그래도 잔류 오차가 남으면 서서히 올리세요.
 YAW_HOLD_KI = 0.6
-
-# 적분항 windup 방지용 한계 (correction과 같은 단위)
 YAW_HOLD_INTEGRAL_LIMIT = 15.0
-
-# 이 값보다 작은 yaw 오차는 비례항(P) 계산에서만 무시함
-# (적분항은 이 데드밴드와 무관하게 실제 오차를 계속 반영함)
 YAW_HOLD_DEADBAND_DEG = 0.5
-
-# 최대 좌우 보정량
 YAW_HOLD_MAX_CORRECTION = 30.0
-
-# 직진/후진 중 한쪽 바퀴 명령이 너무 작아지는 것을 방지
 YAW_HOLD_MIN_COMMAND = 100
-
-# yaw hold 상태 출력 주기
 YAW_HOLD_LOG_INTERVAL = 0.5
 
 
@@ -79,22 +61,15 @@ YAW_HOLD_LOG_INTERVAL = 0.5
 # 엔코더 거리 환산
 # =========================================================
 
-# 실제 바퀴 지름 [m]
 WHEEL_DIAMETER = 0.130
-
-# 실제 바퀴 둘레 [m]
 WHEEL_CIRCUMFERENCE = math.pi * WHEEL_DIAMETER
-
-# 바퀴 1회전당 엔코더 실측 카운트
 PULSES_PER_REV = 3793.0
 
-# 엔코더 1카운트당 이동거리 [m/count]
 DISTANCE_PER_PULSE = (
     WHEEL_CIRCUMFERENCE
     / PULSES_PER_REV
 )
 
-# 좌우 바퀴 거리 미세 보정값
 LEFT_DISTANCE_SCALE = 1.0729
 RIGHT_DISTANCE_SCALE = 1.0729
 
@@ -123,6 +98,22 @@ GYRO_DEAD_ZONE = 0.15
 
 
 # =========================================================
+# IMU Low Pass Filter / Debug 설정
+# =========================================================
+
+# LPF 차단 주파수 [Hz]
+IMU_LPF_CUTOFF_HZ = 8.0
+
+# IMU 디버그 로그 출력 주기 [s]
+IMU_DEBUG_INTERVAL = 0.2
+
+# False: LPF는 계산/출력만 하고 실제 yaw에는 기존 보정 gyro 사용
+# True : LPF 값을 실제 yaw 적분에 사용
+# 처음 테스트에서는 반드시 False로 사용
+USE_FILTERED_GYRO_FOR_YAW = False
+
+
+# =========================================================
 # ROS 설정
 # =========================================================
 
@@ -132,14 +123,13 @@ BASE_FRAME = "base_link"
 ODOM_UPDATE_PERIOD = 0.05
 ODOM_LOG_INTERVAL = 0.5
 
+
 # =========================================================
 # 보조 함수
 # =========================================================
 
 def normalize_angle(angle):
-    """
-    라디안 각도를 -pi ~ +pi 범위로 정규화합니다.
-    """
+    """라디안 각도를 -pi ~ +pi 범위로 정규화합니다."""
     return math.atan2(
         math.sin(angle),
         math.cos(angle)
@@ -147,9 +137,7 @@ def normalize_angle(angle):
 
 
 def normalize_angle_deg(angle_deg):
-    """
-    도 단위 각도를 -180 ~ +180 범위로 정규화합니다.
-    """
+    """도 단위 각도를 -180 ~ +180 범위로 정규화합니다."""
     return math.degrees(
         normalize_angle(
             math.radians(angle_deg)
@@ -158,16 +146,12 @@ def normalize_angle_deg(angle_deg):
 
 
 def clamp(value, minimum, maximum):
-    """
-    값을 minimum ~ maximum 범위로 제한합니다.
-    """
+    """값을 minimum ~ maximum 범위로 제한합니다."""
     return max(minimum, min(maximum, value))
 
 
 def yaw_to_quaternion(yaw):
-    """
-    2차원 yaw를 quaternion으로 변환합니다.
-    """
+    """2차원 yaw를 quaternion으로 변환합니다."""
     half_yaw = yaw * 0.5
 
     qz = math.sin(half_yaw)
@@ -210,9 +194,7 @@ class RobotTeleop(Node):
         self.target_yaw_deg = None
 
         # yaw hold PI 제어의 적분 누적값
-        # (직진/후진을 새로 시작할 때마다 0으로 초기화됨)
         self.yaw_hold_integral = 0.0
-
         self.last_yaw_hold_log_time = 0.0
 
         # -------------------------------------------------
@@ -221,7 +203,6 @@ class RobotTeleop(Node):
 
         self.left_pps = 0.0
         self.right_pps = 0.0
-
         self.last_uart_time = 0.0
 
         # -------------------------------------------------
@@ -229,11 +210,13 @@ class RobotTeleop(Node):
         # -------------------------------------------------
 
         self.imu = None
-
         self.gyro_z_bias = 0.0
 
         self.imu_yaw_deg = 0.0
         self.imu_yaw_rad = 0.0
+
+        self.filtered_gyro_z = 0.0
+        self.last_imu_debug_time = 0.0
 
         self.last_imu_time = time.monotonic()
 
@@ -285,7 +268,6 @@ class RobotTeleop(Node):
             target=self.uart_receive_loop,
             daemon=True
         )
-
         self.uart_thread.start()
 
         # -------------------------------------------------
@@ -296,10 +278,9 @@ class RobotTeleop(Node):
             target=self.imu_update_loop,
             daemon=True
         )
-
         self.imu_thread.start()
 
-        # -----------------------------------------
+        # -------------------------------------------------
         # ROS Timer
         # -------------------------------------------------
 
@@ -308,7 +289,6 @@ class RobotTeleop(Node):
             self.update_odometry
         )
 
-        # 직진/후진 yaw hold 제어
         self.drive_control_timer = self.create_timer(
             COMMAND_INTERVAL,
             self.update_drive_control
@@ -322,6 +302,12 @@ class RobotTeleop(Node):
             f"circumference={WHEEL_CIRCUMFERENCE:.6f} m | "
             f"PPR={PULSES_PER_REV:.1f} | "
             f"distance/pulse={DISTANCE_PER_PULSE:.9f} m"
+        )
+
+        print(
+            "[IMU CONFIG] "
+            f"LPF cutoff={IMU_LPF_CUTOFF_HZ:.1f} Hz | "
+            f"use filtered gyro for yaw={USE_FILTERED_GYRO_FOR_YAW}"
         )
 
         self.print_help()
@@ -391,8 +377,10 @@ class RobotTeleop(Node):
             with self.data_lock:
                 self.imu_yaw_deg = 0.0
                 self.imu_yaw_rad = 0.0
+                self.filtered_gyro_z = 0.0
 
             self.last_imu_time = time.monotonic()
+            self.last_imu_debug_time = 0.0
 
             print(
                 "[IMU] Calibration complete | "
@@ -404,7 +392,7 @@ class RobotTeleop(Node):
             raise
 
     # =====================================================
-    # IMU yaw 적분
+    # IMU yaw 적분 + LPF 진단
     # =====================================================
 
     def imu_update_loop(self):
@@ -419,22 +407,110 @@ class RobotTeleop(Node):
                 dt = current_time - self.last_imu_time
                 self.last_imu_time = current_time
 
+                # 비정상적으로 긴/잘못된 샘플 간격은 적분하지 않음
                 if dt <= 0.0 or dt > 0.1:
-                    dt = IMU_UPDATE_PERIOD
+                    if (
+                        current_time - self.last_imu_debug_time
+                        >= IMU_DEBUG_INTERVAL
+                    ):
+                        self.last_imu_debug_time = current_time
+                        print(
+                            "[IMU WARNING] "
+                            f"abnormal dt={dt:.4f}s - sample skipped"
+                        )
+                else:
+                    # -----------------------------------------
+                    # 1. MPU6050 원본 Gyro Z
+                    # -----------------------------------------
 
-                gyro_z = (
-                    gyro_data["z"] - self.gyro_z_bias
-                ) * IMU_YAW_SIGN
-
-                if abs(gyro_z) < GYRO_DEAD_ZONE:
-                    gyro_z = 0.0
-
-                with self.data_lock:
-                    self.imu_yaw_deg += gyro_z * dt
-
-                    self.imu_yaw_rad = math.radians(
-                        self.imu_yaw_deg
+                    raw_gyro_z = (
+                        gyro_data["z"]
+                        * IMU_YAW_SIGN
                     )
+
+                    # -----------------------------------------
+                    # 2. 초기 bias 제거
+                    # -----------------------------------------
+
+                    corrected_gyro_z = (
+                        gyro_data["z"]
+                        - self.gyro_z_bias
+                    ) * IMU_YAW_SIGN
+
+                    # -----------------------------------------
+                    # 3. 1차 Low Pass Filter
+                    # -----------------------------------------
+
+                    rc = (
+                        1.0
+                        / (
+                            2.0
+                            * math.pi
+                            * IMU_LPF_CUTOFF_HZ
+                        )
+                    )
+
+                    alpha = dt / (rc + dt)
+
+                    self.filtered_gyro_z += (
+                        alpha
+                        * (
+                            corrected_gyro_z
+                            - self.filtered_gyro_z
+                        )
+                    )
+
+                    # -----------------------------------------
+                    # 4. 실제 yaw 적분에 사용할 gyro 선택
+                    # -----------------------------------------
+
+                    if USE_FILTERED_GYRO_FOR_YAW:
+                        gyro_for_yaw = self.filtered_gyro_z
+                    else:
+                        gyro_for_yaw = corrected_gyro_z
+
+                    # -----------------------------------------
+                    # 5. Dead zone
+                    # -----------------------------------------
+
+                    if abs(gyro_for_yaw) < GYRO_DEAD_ZONE:
+                        gyro_for_yaw = 0.0
+
+                    # -----------------------------------------
+                    # 6. yaw 적분
+                    # -----------------------------------------
+
+                    with self.data_lock:
+                        self.imu_yaw_deg += (
+                            gyro_for_yaw * dt
+                        )
+
+                        self.imu_yaw_rad = math.radians(
+                            self.imu_yaw_deg
+                        )
+
+                        current_yaw = self.imu_yaw_deg
+
+                    # -----------------------------------------
+                    # 7. 진단 출력
+                    # -----------------------------------------
+
+                    if (
+                        current_time - self.last_imu_debug_time
+                        >= IMU_DEBUG_INTERVAL
+                    ):
+                        self.last_imu_debug_time = current_time
+
+                        print(
+                            "[IMU DEBUG] "
+                            f"RAW={raw_gyro_z:+8.3f} deg/s | "
+                            f"BIAS={self.gyro_z_bias:+8.3f} | "
+                            f"CORR={corrected_gyro_z:+8.3f} deg/s | "
+                            f"LPF={self.filtered_gyro_z:+8.3f} deg/s | "
+                            f"USED={gyro_for_yaw:+8.3f} deg/s | "
+                            f"YAW={current_yaw:+9.2f} deg | "
+                            f"dt={dt * 1000.0:6.1f} ms"
+                        )
 
             except Exception as error:
                 print(f"[IMU READ WARNING] {error}")
@@ -476,7 +552,6 @@ class RobotTeleop(Node):
                 self.serial.write(
                     command.encode("utf-8")
                 )
-
                 self.serial.flush()
 
             with self.data_lock:
@@ -500,11 +575,7 @@ class RobotTeleop(Node):
     def parse_uart_response(self, line):
         """
         ESP32 응답 형식:
-
         OK,left,right,m1_pps,m2_pps
-
-        예:
-        OK,250,250,1350.0,1340.0
         """
 
         if not line:
@@ -515,7 +586,6 @@ class RobotTeleop(Node):
                 print("[UART RX] ESP32 returned ERR")
             else:
                 print(f"[UART RX] Invalid response: {line}")
-
             return
 
         numbers = re.findall(
@@ -538,6 +608,7 @@ class RobotTeleop(Node):
             m2_pps *= RIGHT_PPS_SIGN
 
             with self.data_lock:
+                # 현재 기존 teleop.py 동작을 그대로 유지
                 self.left_pps = m1_pps
                 self.right_pps = m2_pps
                 self.last_uart_time = time.monotonic()
@@ -549,6 +620,7 @@ class RobotTeleop(Node):
                 f"M1={m1_pps:8.1f} pps, "
                 f"M2={m2_pps:8.1f} pps"
             )
+
         except (ValueError, IndexError) as error:
             print(
                 f"[UART RX PARSE ERROR] "
@@ -599,6 +671,10 @@ class RobotTeleop(Node):
                 print(f"[UART THREAD ERROR] {error}")
                 time.sleep(0.1)
 
+    # =====================================================
+    # 전진 시작
+    # =====================================================
+
     def move_forward(self):
         if self.turning:
             print("[WARNING] Turning is in progress")
@@ -607,13 +683,11 @@ class RobotTeleop(Node):
         with self.data_lock:
             current_yaw = self.imu_yaw_deg
 
-            # 이미 직진 중이면 target yaw를 다시 설정하지 않음
             if self.drive_mode != "forward":
                 self.target_yaw_deg = current_yaw
                 self.yaw_hold_integral = 0.0
 
             self.drive_mode = "forward"
-
             target_yaw = self.target_yaw_deg
 
         print(
@@ -634,13 +708,11 @@ class RobotTeleop(Node):
         with self.data_lock:
             current_yaw = self.imu_yaw_deg
 
-            # 이미 후진 중이면 target yaw를 다시 설정하지 않음
             if self.drive_mode != "backward":
                 self.target_yaw_deg = current_yaw
                 self.yaw_hold_integral = 0.0
 
             self.drive_mode = "backward"
-
             target_yaw = self.target_yaw_deg
 
         print(
@@ -671,23 +743,19 @@ class RobotTeleop(Node):
         if target_yaw_deg is None:
             return
 
-        # target - current
         raw_yaw_error_deg = normalize_angle_deg(
             target_yaw_deg - current_yaw_deg
         )
 
-        # 비례항(P)은 데드밴드 적용 - 너무 작은 오차에 민감하게
-        # 반응해서 떨리지 않도록 함
         if abs(raw_yaw_error_deg) < YAW_HOLD_DEADBAND_DEG:
             yaw_error_deg = 0.0
         else:
             yaw_error_deg = raw_yaw_error_deg
 
-        # 적분항(I)은 데드밴드와 무관하게 실제 오차(raw_yaw_error_deg)를
-        # 계속 누적함. 좌우 바퀴/기구 비대칭 같은 지속적인 편향이 있으면
-        # P만으로는 오차가 절대 0에 수렴하지 않고 어느 지점에서 평형을
-        # 이루는데, I가 그 편향만큼을 서서히 찾아내 상쇄시켜 준다.
-        self.yaw_hold_integral += raw_yaw_error_deg * COMMAND_INTERVAL
+        self.yaw_hold_integral += (
+            raw_yaw_error_deg * COMMAND_INTERVAL
+        )
+
         self.yaw_hold_integral = clamp(
             self.yaw_hold_integral,
             -YAW_HOLD_INTEGRAL_LIMIT,
@@ -706,9 +774,6 @@ class RobotTeleop(Node):
         )
 
         if drive_mode == "forward":
-            # 현재 기준:
-            # yaw가 음수가 되면 error는 양수
-            # 왼쪽 속도를 낮추고 오른쪽 속도를 높여 좌회전 복구
             left_command = FORWARD_SPEED - correction
             right_command = FORWARD_SPEED + correction
 
@@ -725,7 +790,6 @@ class RobotTeleop(Node):
             )
 
         elif drive_mode == "backward":
-            # 후진 시 조향 효과가 반대이므로 보정 관계를 반대로 적용
             left_command = -BACKWARD_SPEED + correction
             right_command = -BACKWARD_SPEED - correction
 
@@ -774,7 +838,6 @@ class RobotTeleop(Node):
     # =====================================================
 
     def stop_motor(self):
-        # 먼저 yaw hold를 비활성화
         with self.data_lock:
             self.drive_mode = "stop"
             self.target_yaw_deg = None
@@ -786,7 +849,6 @@ class RobotTeleop(Node):
             self.left_command = 0
             self.right_command = 0
 
-            # 정지 후 이전 PPS가 odometry에 반영되지 않도록 초기화
             self.left_pps = 0.0
             self.right_pps = 0.0
 
@@ -798,7 +860,6 @@ class RobotTeleop(Node):
         if self.turning:
             return
 
-        # 직진/후진 yaw hold 종료
         with self.data_lock:
             self.drive_mode = "stop"
             self.target_yaw_deg = None
@@ -811,7 +872,6 @@ class RobotTeleop(Node):
                 left = -TURN_SPEED
                 right = TURN_SPEED
                 label = "LEFT"
-
             else:
                 left = TURN_SPEED
                 right = -TURN_SPEED
@@ -879,10 +939,6 @@ class RobotTeleop(Node):
 
             last_uart_time = self.last_uart_time
 
-        # -------------------------------------------------
-        # UART 데이터 유효성
-        # -------------------------------------------------
-
         if last_uart_time == 0.0:
             uart_age = float("inf")
         else:
@@ -892,16 +948,11 @@ class RobotTeleop(Node):
             left_pps = 0.0
             right_pps = 0.0
 
-        # 정지 명령이면 잔류 PPS 무시
         if left_command == 0:
             left_pps = 0.0
 
         if right_command == 0:
             right_pps = 0.0
-
-        # -------------------------------------------------
-        # 바퀴 선속도
-        # -------------------------------------------------
 
         left_velocity = (
             left_pps
@@ -919,10 +970,6 @@ class RobotTeleop(Node):
             left_velocity + right_velocity
         ) * 0.5
 
-        # -------------------------------------------------
-        # 방향각은 MPU6050 yaw 사용
-        # -------------------------------------------------
-
         current_theta = imu_theta
 
         delta_theta = normalize_angle(
@@ -933,10 +980,6 @@ class RobotTeleop(Node):
 
         self.previous_imu_theta = current_theta
         self.theta = current_theta
-
-        # -------------------------------------------------
-        # x, y 위치 적분
-        # -------------------------------------------------
 
         middle_theta = self.theta - delta_theta * 0.5
 
@@ -955,18 +998,10 @@ class RobotTeleop(Node):
         self.linear_velocity = linear_velocity
         self.angular_velocity = angular_velocity
 
-        # -------------------------------------------------
-        # ROS odometry 및 TF 발행
-        # -------------------------------------------------
-
         self.publish_odometry(
             linear_velocity,
             angular_velocity
         )
-
-        # -------------------------------------------------
-        # 로그 출력
-        # -------------------------------------------------
 
         if (
             current_time - self.last_odom_log_time
@@ -1009,10 +1044,6 @@ class RobotTeleop(Node):
             normalize_angle(self.theta)
         )
 
-        # -------------------------------------------------
-        # nav_msgs/Odometry
-        # -------------------------------------------------
-
         odom_message = Odometry()
 
         odom_message.header.stamp = stamp
@@ -1036,20 +1067,12 @@ class RobotTeleop(Node):
         odom_message.twist.twist.angular.y = 0.0
         odom_message.twist.twist.angular.z = angular_velocity
 
-        # -------------------------------------------------
-        # Pose covariance
-        # -------------------------------------------------
-
         odom_message.pose.covariance[0] = 0.03
         odom_message.pose.covariance[7] = 0.03
         odom_message.pose.covariance[14] = 99999.0
         odom_message.pose.covariance[21] = 99999.0
         odom_message.pose.covariance[28] = 99999.0
         odom_message.pose.covariance[35] = 0.02
-
-        # -------------------------------------------------
-        # Twist covariance
-        # -------------------------------------------------
 
         odom_message.twist.covariance[0] = 0.05
         odom_message.twist.covariance[7] = 0.05
@@ -1059,10 +1082,6 @@ class RobotTeleop(Node):
         odom_message.twist.covariance[35] = 0.03
 
         self.odom_publisher.publish(odom_message)
-
-        # -------------------------------------------------
-        # odom -> base_link TF
-        # -------------------------------------------------
 
         transform = TransformStamped()
 
@@ -1093,6 +1112,7 @@ class RobotTeleop(Node):
 
             self.imu_yaw_deg = 0.0
             self.imu_yaw_rad = 0.0
+            self.filtered_gyro_z = 0.0
 
             self.x = 0.0
             self.y = 0.0
@@ -1106,7 +1126,10 @@ class RobotTeleop(Node):
         self.last_imu_time = time.monotonic()
         self.last_odom_time = time.monotonic()
 
-        print("[RESET] x=0, y=0, theta=0, IMU yaw=0")
+        print(
+            "[RESET] x=0, y=0, theta=0, "
+            "IMU yaw=0, LPF state=0"
+        )
 
     # =====================================================
     # 키보드 안내
@@ -1146,7 +1169,6 @@ class RobotTeleop(Node):
                     args=("left",),
                     daemon=True
                 )
-
                 turn_thread.start()
 
         elif key == "d":
@@ -1156,7 +1178,6 @@ class RobotTeleop(Node):
                     args=("right",),
                     daemon=True
                 )
-
                 turn_thread.start()
 
         elif key == "x" or key == " ":
@@ -1172,6 +1193,7 @@ class RobotTeleop(Node):
 
         elif key == "q":
             self.running = False
+
     # =====================================================
     # 종료
     # =====================================================
@@ -1182,14 +1204,12 @@ class RobotTeleop(Node):
         try:
             self.stop_motor()
             time.sleep(0.1)
-
         except Exception:
             pass
 
         try:
             if self.serial is not None:
                 self.serial.close()
-
         except Exception:
             pass
 
@@ -1225,6 +1245,7 @@ def keyboard_loop(node):
             old_terminal_settings
         )
 
+
 # =========================================================
 # 메인
 # =========================================================
@@ -1243,7 +1264,6 @@ def main(args=None):
             args=(node,),
             daemon=True
         )
-
         keyboard_thread.start()
 
         while rclpy.ok() and node.running:
@@ -1269,4 +1289,3 @@ def main(args=None):
 
 if __name__ == "__main__":
     main()
-
