@@ -1,21 +1,9 @@
-# uart_receive.py
-
 from machine import UART
 
 
 UART_ID = 2
 UART_BAUDRATE = 115200
 
-
-# ESP32 UART2 기본 핀
-#
-# TX = GPIO17
-# RX = GPIO16
-
-
-# =========================================================
-# 명령 타입
-# =========================================================
 
 COMMAND_MOTOR = "MOTOR"
 
@@ -39,41 +27,9 @@ class UARTReceiver:
 
         self.receive_buffer = ""
 
-    # =====================================================
-    # UART 명령 수신
-    # =====================================================
 
     def read_command(self):
-        """
-        Raspberry Pi -> ESP32
 
-        지원 명령:
-
-            left,right\\n
-
-        예:
-            100,100
-            -50,50
-
-        센서:
-            START\\n
-            STOP\\n
-
-
-        반환:
-
-            ("MOTOR", left, right)
-
-            ("SENSOR_START",)
-
-            ("SENSOR_STOP",)
-
-            None
-        """
-
-        # ---------------------------------------------
-        # UART RX 데이터 버퍼 저장
-        # ---------------------------------------------
 
         if self.uart.any():
 
@@ -88,7 +44,6 @@ class UARTReceiver:
                     )
                 )
 
-        # 완전한 한 줄이 없으면 아직 파싱 안 함
         if "\n" not in self.receive_buffer:
             return None
 
@@ -106,9 +61,6 @@ class UARTReceiver:
             if not line:
                 return None
 
-            # -----------------------------------------
-            # START / STOP 명령
-            # -----------------------------------------
 
             upper_line = line.upper()
 
@@ -124,11 +76,6 @@ class UARTReceiver:
                     COMMAND_SENSOR_STOP,
                 )
 
-            # -----------------------------------------
-            # 모터 명령
-            #
-            # left,right
-            # -----------------------------------------
 
             parts = line.split(",")
 
@@ -162,9 +109,6 @@ class UARTReceiver:
 
             return None
 
-    # =====================================================
-    # 모터 상태 전송
-    # =====================================================
 
     def send_status(
         self,
@@ -173,11 +117,6 @@ class UARTReceiver:
         speed_left,
         speed_right
     ):
-        """
-        ESP32 -> Raspberry Pi
-
-        OK,left,right,m1_pps,m2_pps
-        """
 
         message = (
             "OK,{},{},{:.1f},{:.1f}\n"
@@ -193,53 +132,25 @@ class UARTReceiver:
             message
         )
 
-    # =====================================================
-    # 센서 시작 ACK
-    # =====================================================
 
     def send_sensor_started(self):
-        """
-        ESP32 -> Raspberry Pi
-
-        SENSOR_STARTED
-        """
 
         self.uart.write(
             "SENSOR_STARTED\n"
         )
 
-    # =====================================================
-    # 센서 정지 ACK
-    # =====================================================
 
     def send_sensor_stopped(self):
-        """
-        ESP32 -> Raspberry Pi
-
-        SENSOR_STOPPED
-        """
 
         self.uart.write(
             "SENSOR_STOPPED\n"
         )
 
-    # =====================================================
-    # 초음파 센서 데이터 전송
-    # =====================================================
 
     def send_sensor_data(
         self,
         distance_cm
     ):
-        """
-        정상:
-
-            SENSOR,45.20
-
-        초음파 측정 실패:
-
-            SENSOR,NA
-        """
 
         if distance_cm is None:
 
@@ -260,13 +171,9 @@ class UARTReceiver:
             message
         )
 
-    # =====================================================
-    # 오류
-    # =====================================================
 
     def send_error(self):
 
         self.uart.write(
             "ERR\n"
         )
-
