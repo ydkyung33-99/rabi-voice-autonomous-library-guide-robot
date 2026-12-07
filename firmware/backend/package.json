@@ -1,0 +1,15 @@
+{
+  "name": "meokttog-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "라비 도서 API + rosbridge WebSocket 브릿지 서버",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  }
+}
