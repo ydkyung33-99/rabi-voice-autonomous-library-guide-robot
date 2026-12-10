@@ -1,131 +1,187 @@
 #!/usr/bin/env python3
-"""
-라비 - 로봇 PC ROS2 브리지 노드
-앱(rosbridge WebSocket) <-> Nav2(goto_pose.py) 중간다리
 
-실행 (로봇 PC에서):
-    cd ~/turtlebot_test
-    python3 app_nav_bridge.py
-    # 또는 ros2 run (setup.py 등록 시)
-
-토픽:
-    구독:  /app/book_request  (std_msgs/String, data = "0001")
-    발행:  /app/nav_status    (std_msgs/String, data = "navigating:0001")
-
-상태 코드 (앱과 일치):
-    idle | navigating | succeeded | failed | canceled | busy | not_found | invalid_request
-
-참고:
-    - rosbridge_server 가 9090 포트에서 실행 중이어야 앱과 연결됩니다.
-      ros2 launch rosbridge_server rosbridge_websocket_launch.xml
-    - 도서 좌표는 goto_pose.py 내부의 book_locations.json 에서 book_id 키로 조회합니다.
-"""
-import os
-import subprocess
-import threading
+import json
+import math
+from pathlib import Path
 
 import rclpy
 from rclpy.node import Node
-from std_msgs.msg import String
+from geometry_msgs.msg import PoseStamped
+from std_msgs.msg import String, Bool
+from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
 
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-GOTO_SCRIPT = os.path.join(SCRIPT_DIR, "goto_pose.py")
+LOCATIONS_FILE = Path.home() / "turtlebot_test" / "book_locations.json"
 
-# 앱이 인식하는 상태 코드 (useRosbridge.js VALID_STATUSES 와 일치)
-STATE_IDLE = "idle"
-STATE_NAVIGATING = "navigating"
-STATE_SUCCEEDED = "succeeded"
-STATE_FAILED = "failed"
-STATE_CANCELED = "canceled"
-STATE_BUSY = "busy"
-STATE_NOT_FOUND = "not_found"
-STATE_INVALID = "invalid_request"
+# 복귀 좌표로 쓰는 ID (book_locations.json 의 "0000" 키)
+RETURN_ID = "0000"
+
+# 책 위치로 이동 중일 때 "감시 켜기" 신호를 보내는 주기(초)
+HEARTBEAT_PERIOD = 0.5
 
 
 class AppNavBridge(Node):
     def __init__(self):
         super().__init__("app_nav_bridge")
-        self._lock = threading.Lock()
-        self._busy = False
-        self._proc = None
 
-        self._status_pub = self.create_publisher(String, "/app/nav_status", 10)
-        self._req_sub = self.create_subscription(
+        self.create_subscription(
             String,
             "/app/book_request",
-            self._on_request,
-            10,
-        )
-        self._publish_status(STATE_IDLE, "")
-        self.get_logger().info(
-            "app_nav_bridge ready: /app/book_request -> /app/nav_status"
+            self.book_request_callback,
+            10
         )
 
-    def _publish_status(self, state, book_id):
+        self.status_pub = self.create_publisher(
+            String,
+            "/app/nav_status",
+            10
+        )
+
+        self.navigator = BasicNavigator()
+        self.is_navigating = False
+        self.current_book_id = None
+
+        # 추종자 이탈 감시 on/off 제어
+        self.follower_check_pub = self.create_publisher(
+            Bool,
+            "/app/follower_check_enable",
+            10
+        )
+
+        # True일 때만 추종자 이탈 감시 ON (책 위치로 이동하는 동안만)
+        self.monitoring_enabled = False
+
+        self.create_timer(0.2, self.check_navigation_result)
+        self.create_timer(
+            HEARTBEAT_PERIOD,
+            self.follower_check_heartbeat
+        )
+
+        self.publish_status("idle")
+        self.get_logger().info("앱-Nav2 브리지 준비 완료")
+        self.get_logger().info("/app/book_request 대기 중")
+
+    def publish_status(self, text):
         msg = String()
-        msg.data = f"{state}:{book_id}" if book_id else state
-        self._status_pub.publish(msg)
-        self.get_logger().info(f"status -> {msg.data}")
+        msg.data = text
+        self.status_pub.publish(msg)
+        self.get_logger().info(f"상태 전송: {text}")
 
-    def _on_request(self, msg):
-        book_id = (msg.data or "").strip()
+    def publish_follower_check(self, enabled):
+        msg = Bool()
+        msg.data = bool(enabled)
+        self.follower_check_pub.publish(msg)
+
+    def follower_check_heartbeat(self):
+        # [수정] 책 위치로 이동 중일 때만 True를 계속 보낸다.
+        # 그 외(대기/복귀/도착 후)에는 신호를 보내지 않으며,
+        # follower_safety_node는 True 신호가 끊기면 감시를 OFF로 유지한다.
+        if self.monitoring_enabled:
+            self.publish_follower_check(True)
+
+    def load_location(self, book_id):
+        try:
+            with open(LOCATIONS_FILE, "r", encoding="utf-8") as file:
+                locations = json.load(file)
+        except FileNotFoundError:
+            self.get_logger().error(f"좌표 파일이 없습니다: {LOCATIONS_FILE}")
+            return None
+        except json.JSONDecodeError:
+            self.get_logger().error("book_locations.json 형식이 잘못되었습니다.")
+            return None
+
+        return locations.get(book_id)
+
+    def book_request_callback(self, msg):
+        book_id = msg.data.strip()
+
         if not book_id:
-            self._publish_status(STATE_INVALID, "")
+            self.publish_status("invalid_request")
             return
 
-        with self._lock:
-            if self._busy:
-                self._publish_status(STATE_BUSY, book_id)
-                return
-            self._busy = True
+        if self.is_navigating:
+            self.publish_status("busy")
+            self.get_logger().warn("이미 이동 중입니다.")
+            return
 
-        threading.Thread(
-            target=self._run_navigation, args=(book_id,), daemon=True
-        ).start()
+        location = self.load_location(book_id)
 
-    def _run_navigation(self, book_id):
-        try:
-            if not os.path.exists(GOTO_SCRIPT):
-                self.get_logger().error(f"goto_pose.py not found: {GOTO_SCRIPT}")
-                self._publish_status(STATE_NOT_FOUND, book_id)
-                return
+        if location is None:
+            self.publish_status(f"not_found:{book_id}")
+            self.get_logger().warn(f"좌표가 없는 ID입니다: {book_id}")
+            return
 
-            self._publish_status(STATE_NAVIGATING, book_id)
-            self.get_logger().info(f"start goto_pose.py {book_id}")
+        goal_pose = PoseStamped()
+        goal_pose.header.frame_id = "map"
+        goal_pose.header.stamp = self.get_clock().now().to_msg()
 
-            proc = subprocess.Popen(
-                ["python3", GOTO_SCRIPT, str(book_id)],
-                cwd=SCRIPT_DIR,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-            with self._lock:
-                self._proc = proc
-            output, _ = proc.communicate()
-            self.get_logger().info(f"[goto_pose.py output]\n{output}")
+        x = float(location[0])
+        y = float(location[1])
+        yaw_degrees = float(location[2])
+        yaw_radians = math.radians(yaw_degrees)
 
-            if "도착 완료" in output:
-                self._publish_status(STATE_SUCCEEDED, book_id)
-            elif "취소" in output:
-                self._publish_status(STATE_CANCELED, book_id)
-            elif "실패" in output or proc.returncode != 0:
-                self._publish_status(STATE_FAILED, book_id)
-            else:
-                self._publish_status(STATE_FAILED, book_id)
-        except Exception as e:
-            self.get_logger().error(f"navigation error: {e}")
-            self._publish_status(STATE_FAILED, book_id)
-        finally:
-            with self._lock:
-                self._proc = None
-                self._busy = False
+        goal_pose.pose.position.x = x
+        goal_pose.pose.position.y = y
+        goal_pose.pose.position.z = 0.0
+
+        goal_pose.pose.orientation.x = 0.0
+        goal_pose.pose.orientation.y = 0.0
+        goal_pose.pose.orientation.z = math.sin(yaw_radians / 2.0)
+        goal_pose.pose.orientation.w = math.cos(yaw_radians / 2.0)
+        self.current_book_id = book_id
+
+        self.get_logger().info(
+            f"{book_id} 이동 시작: "
+            f"x={goal_pose.pose.position.x:.2f}, "
+            f"y={goal_pose.pose.position.y:.2f}"
+        )
+
+        self.navigator.goToPose(goal_pose)
+        self.is_navigating = True
+
+        # goToPose()가 예외 없이 끝난 뒤에 감시 상태를 설정한다.
+        if book_id == RETURN_ID:
+            self.monitoring_enabled = False
+            self.publish_follower_check(False)
+            self.get_logger().info("복귀 주행: 추종자 감시 OFF")
+        else:
+            self.monitoring_enabled = True
+            self.publish_follower_check(True)
+            self.get_logger().info("책 위치 이동: 추종자 감시 ON")
+
+        self.publish_status(f"navigating:{book_id}")
+
+    def check_navigation_result(self):
+        if not self.is_navigating:
+            return
+
+        if not self.navigator.isTaskComplete():
+            return
+
+        result = self.navigator.getResult()
+        book_id = self.current_book_id
+
+        if result == TaskResult.SUCCEEDED:
+            self.publish_status(f"succeeded:{book_id}")
+        elif result == TaskResult.CANCELED:
+            self.publish_status(f"canceled:{book_id}")
+        else:
+            self.publish_status(f"failed:{book_id}")
+
+        # 성공/실패/취소 어느 쪽이든 이동이 끝났으니 감시 OFF
+        # (다음 책 위치 요청이 올 때까지 True 신호를 보내지 않는다)
+        self.monitoring_enabled = False
+        self.publish_follower_check(False)
+        self.get_logger().info("주행 종료: 추종자 감시 OFF")
+
+        self.is_navigating = False
+        self.current_book_id = None
 
 
 def main():
     rclpy.init()
     node = AppNavBridge()
+
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
