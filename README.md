@@ -142,8 +142,6 @@ M_J_T/
 | 초음파 | TRIG 23, ECHO 19 |
 | UART2 | TX 17, RX 16 |
 
-GPIO 34, 35는 내부 풀업이 없어 외부 풀업이 필요합니다.
-
 ## 5. 실행 방법
 
 ### 서버
@@ -177,13 +175,6 @@ npm run dev
 ESP32에는 `robot/esp32/`의 파일 4개를 올립니다. 맵핑, 맵 저장, 자율주행, 서가 좌표 저장, 앱 연동까지의 터미널별 명령은 [robot/README.md](robot/README.md)에 정리되어 있습니다.
 
 <<<<<<< HEAD
-### 실행 전 확인
-
-- `app_nav_bridge.py`는 노트북의 `~/turtlebot_test/book_locations.json`(책 ID별 좌표, 복귀 위치 `0000` 포함)을 읽습니다. 이 파일과 지도 파일은 저장소에 없습니다.
-- `navigation.launch.py`와 `bringup_launch.py`에 `/home/soyeon/M_J_T/...` 경로가 고정되어 있습니다.
-- 서버의 기본 `ROSBRIDGE_URL`은 ngrok 주소입니다. ngrok을 다시 켜면 주소가 바뀌니 환경변수로 새 주소를 넣으세요.
-=======
->>>>>>> 799ca80a7d8a9c2852b4ec253eae0d6302e25a20
 
 ## 6. 문서
 
