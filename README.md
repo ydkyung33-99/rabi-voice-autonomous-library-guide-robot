@@ -174,8 +174,6 @@ npm run dev
 
 ESP32에는 `robot/esp32/`의 파일 4개를 올립니다. 맵핑, 맵 저장, 자율주행, 서가 좌표 저장, 앱 연동까지의 터미널별 명령은 [robot/README.md](robot/README.md)에 정리되어 있습니다.
 
-<<<<<<< HEAD
-
 ## 6. 문서
 
 - [최종 발표자료](docs/라비_캡스톤디자인_최종발표.pdf)
