@@ -127,15 +127,36 @@ def main():
     navigator = BasicNavigator()
 
     # =====================================================
-    # 센서 ON/OFF Publisher
+    # 이탈 감시 ON/OFF Publisher
     # =====================================================
+    #
+    # FollowerSafetyNode는 True 신호가 1.5초 넘게 끊기면
+    # 감시를 끄므로, 안내 세션 동안 0.5초마다 True를 보낸다.
 
     sensor_power_pub = (
         navigator.create_publisher(
             Bool,
-            "/app/sensor_power",
+            "/app/follower_check_enable",
             10
         )
+    )
+
+    follower_check_state = {
+        "active": False
+    }
+
+    def follower_check_heartbeat():
+
+        if follower_check_state["active"]:
+
+            publish_bool(
+                sensor_power_pub,
+                True
+            )
+
+    navigator.create_timer(
+        0.5,
+        follower_check_heartbeat
     )
 
     # =====================================================
@@ -272,6 +293,8 @@ def main():
         # 그래야 사람 복귀를 감지할 수 있다.
         # =================================================
 
+        follower_check_state["active"] = True
+
         publish_bool(
             sensor_power_pub,
             True
@@ -387,7 +410,7 @@ def main():
                     # IMPORTANT:
                     #
                     # 여기에서
-                    # /app/sensor_power=False를
+                    # /app/follower_check_enable=False를
                     # 보내면 안 됨.
                     #
                     # 센서는 계속 살아 있어야
@@ -574,6 +597,8 @@ def main():
         # =================================================
 
         if sensor_enabled:
+
+            follower_check_state["active"] = False
 
             publish_bool(
                 sensor_power_pub,

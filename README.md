@@ -114,8 +114,8 @@ M_J_T/
 
 | 파일 | 역할 |
 |---|---|
-| `app_nav_bridge.py` | `/app/book_request` 수신 → `goto_pose.py` 실행 → `/app/nav_status` 발행 |
-| `robot_navigation/goto_pose.py` | 책 ID의 좌표로 이동, 비상정지 시 일시정지 후 재개 |
+| `app_nav_bridge.py` | `/app/book_request` 수신 → Nav2로 이동 → `/app/nav_status` 발행. 책 위치로 가는 동안 이탈 감시 켜기 |
+| `robot_navigation/goto_pose.py` | 터미널에서 책 ID로 직접 이동 (테스트용), 비상정지 시 일시정지 후 재개 |
 | `robot_control/cmd_vel_to_motor.py` | `/cmd_vel`을 모터 명령으로 변환. 오도메트리, 이탈 감지 노드도 함께 실행 |
 | `robot_control/motor.py` | ESP32와 UART 통신 |
 | `robot_control/odom_publisher.py` | 엔코더 + MPU6050으로 `/odom`, TF 발행 |
@@ -151,7 +151,6 @@ GPIO 34, 35는 내부 풀업이 없어 외부 풀업이 필요합니다.
 ```bash
 cd firmware/backend
 npm install
-npm install mongoose        # package.json에 빠져 있음
 MONGODB_URI=<MongoDB 주소> ROSBRIDGE_URL=ws://<로봇 IP>:9090 npm start
 ```
 
@@ -173,41 +172,15 @@ npm run dev
 
 `.env`에 `VITE_API_BASE_URL=http://localhost:3000`을 설정합니다. 로봇 WebSocket 주소는 여기서 자동으로 `/ros`로 만들어지고, 직접 지정하려면 `VITE_ROS_WS_URL`을 씁니다.
 
-### 로봇 (Raspberry Pi, Ubuntu + ROS2 Humble)
+### 로봇 (Raspberry Pi + 노트북, Ubuntu + ROS2 Humble)
 
-ESP32에는 `robot/esp32/`의 파일 4개를 올립니다. 아래 명령은 각각 별도 터미널에서 실행하고, 터미널마다 `source /opt/ros/humble/setup.bash`를 먼저 실행하세요.
-
-```bash
-# LiDAR
-source ~/ydlidar_ws/install/setup.bash
-ros2 launch ydlidar_ros2_driver ydlidar_launch.py
-
-# 주행 제어 + 오도메트리 + 이탈 감지 (PI_API_KEY 환경변수 필요)
-cd robot/ros2_ws/src/robot_control
-python3 cmd_vel_to_motor.py
-
-# Nav2
-ros2 launch robot/ros2_ws/src/robot_navigation/launch/navigation.launch.py map:=<지도.yaml 전체 경로>
-
-# 앱 연결
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml
-python3 app_nav_bridge.py      # goto_pose.py와 같은 폴더에서 실행
-```
-
-**지도 작성 시**에는 `cmd_vel_to_motor.py` 대신 아래를 실행합니다. 둘 다 모터 UART를 쓰므로 동시에 실행하지 마세요.
-
-```bash
-ros2 run slam_toolbox async_slam_toolbox_node --ros-args --params-file robot/ros2_ws/src/robot_slam/config/mapper_params_online_async.yaml
-python3 robot/ros2_ws/src/robot_control/teleop.py
-```
+ESP32에는 `robot/esp32/`의 파일 4개를 올립니다. 맵핑, 맵 저장, 자율주행, 서가 좌표 저장, 앱 연동까지의 터미널별 명령은 [robot/README.md](robot/README.md)에 정리되어 있습니다.
 
 ### 실행 전 확인
 
-- `app_nav_bridge.py`는 **같은 폴더의** `goto_pose.py`를 실행합니다. 지금은 두 파일이 다른 폴더에 있어서, 실행할 때 한 폴더에 모아야 합니다.
-- `goto_pose.py`가 읽는 `book_locations.json`(책 ID별 좌표, 복귀 위치 `0000` 포함)과 지도 파일은 저장소에 없습니다.
+- `app_nav_bridge.py`는 노트북의 `~/turtlebot_test/book_locations.json`(책 ID별 좌표, 복귀 위치 `0000` 포함)을 읽습니다. 이 파일과 지도 파일은 저장소에 없습니다.
 - `navigation.launch.py`와 `bringup_launch.py`에 `/home/soyeon/M_J_T/...` 경로가 고정되어 있습니다.
-- 웹 앱의 소스 폴더 이름이 `src`가 아니라 앞에 공백이 붙은 `" src"`입니다. Vite 설정은 `./src`를 가리키므로 폴더 이름을 고쳐야 빌드됩니다.
-- 이탈 감지 노드는 `/app/follower_check_enable` 신호를 기다리는데, `goto_pose.py`는 `/app/sensor_power`를 발행합니다. 이 저장소 코드만으로는 이탈 감지가 켜지지 않으니 토픽 이름을 맞춰야 합니다.
+- 서버의 기본 `ROSBRIDGE_URL`은 ngrok 주소입니다. ngrok을 다시 켜면 주소가 바뀌니 환경변수로 새 주소를 넣으세요.
 
 ## 6. 문서
 
